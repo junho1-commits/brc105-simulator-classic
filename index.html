@@ -1,0 +1,1851 @@
+<!doctype html>
+<!-- BRC-105 코딩드론 카드코딩 시뮬레이터 — 단일 파일 웹앱 (팔레트 / 코드 트랙 / 3D 비행 시뮬레이션) -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BRC-105 카드코딩 시뮬레이터</title>
+<style>
+:root{
+  --bg:#f4f6fa; --panel:#ffffff; --line:#dfe4ee; --ink:#1f2733; --muted:#6b7787;
+  --accent:#2f6fed; --ok:#12a150; --warn:#e8a300; --err:#e5484d;
+  --c-code:#5c6b7f; --c-move:#2f6fed; --c-set:#7c5cdb; --c-light:#e8830c;
+  --c-act:#0ea5a5; --c-if:#12a150; --c-loop:#e5487d; --c-mode:#8a94a6;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  font-family:"Pretendard","Malgun Gothic","맑은 고딕",system-ui,sans-serif;
+  background:var(--bg); color:var(--ink); overflow:hidden;
+}
+button{font-family:inherit;cursor:pointer}
+
+#app{display:flex;flex-direction:column;height:100vh}
+
+/* ---------- 상단바 ---------- */
+#topbar{
+  display:flex;align-items:center;gap:10px;padding:8px 14px;
+  background:var(--panel);border-bottom:1px solid var(--line);flex:none
+}
+#topbar h1{font-size:16px;margin:0;font-weight:800;letter-spacing:-.3px}
+#topbar .tag{font-size:11px;color:var(--muted);background:#eef2f8;border-radius:99px;padding:3px 9px}
+#topbar .sp{flex:1}
+.tbtn{
+  border:1px solid var(--line);background:#fff;border-radius:8px;
+  padding:7px 12px;font-size:13px;font-weight:600;color:var(--ink)
+}
+.tbtn:hover{background:#f0f4fb;border-color:#c3cede}
+
+/* ---------- 본문 3분할 ---------- */
+#main{display:flex;flex:1;min-height:0}
+.panel{background:var(--panel);display:flex;flex-direction:column;min-height:0}
+#palette{width:250px;border-right:1px solid var(--line);flex:none}
+#trackPane{width:290px;border-right:1px solid var(--line);flex:none}
+#viewPane{flex:1;min-width:0;position:relative}
+
+.phead{
+  padding:9px 12px;font-size:12px;font-weight:800;color:var(--muted);
+  border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;flex:none
+}
+.phead .cnt{margin-left:auto;font-weight:700;color:var(--muted)}
+.phead .cnt.over{color:var(--err)}
+
+/* ---------- 팔레트 ---------- */
+#catTabs{display:flex;flex-wrap:wrap;gap:4px;padding:8px;border-bottom:1px solid var(--line);flex:none}
+.cat{
+  border:1px solid var(--line);background:#fff;border-radius:99px;
+  padding:4px 10px;font-size:12px;font-weight:700;color:var(--muted)
+}
+.cat.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+#cardList{overflow:auto;padding:8px;display:flex;flex-direction:column;gap:6px}
+
+.card{
+  display:flex;align-items:center;gap:8px;border:1px solid var(--line);
+  background:#fff;border-radius:10px;padding:8px 10px;font-size:13px;
+  font-weight:700;text-align:left;width:100%;color:var(--ink)
+}
+.card:hover{background:#f5f8ff;border-color:var(--accent)}
+.card .ic{
+  width:26px;height:26px;border-radius:7px;display:grid;place-items:center;
+  font-size:14px;color:#fff;flex:none;font-weight:800
+}
+.card .sub{font-size:10px;color:var(--muted);font-weight:600;margin-left:auto}
+
+/* ---------- 코드 트랙 ---------- */
+#track{overflow:auto;padding:8px;flex:1;min-height:0}
+.slot{
+  display:flex;align-items:center;gap:7px;border:1px solid var(--line);
+  background:#fff;border-radius:9px;padding:6px 8px;margin-bottom:5px;
+  font-size:12.5px;font-weight:700;position:relative;touch-action:none;user-select:none
+}
+.slot .num{
+  font-size:10px;color:var(--muted);width:16px;text-align:right;flex:none;font-weight:700
+}
+.slot .ic{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;font-size:12px;color:#fff;flex:none}
+.slot .lb{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slot .del{
+  border:none;background:transparent;color:#b9c2d0;font-size:15px;
+  padding:0 2px;line-height:1;font-weight:800
+}
+.slot .del:hover{color:var(--err)}
+.slot.run{background:#fff6d9;border-color:var(--warn);box-shadow:0 0 0 2px #ffe7a3}
+.slot.bad{background:#ffeff0;border-color:var(--err)}
+.slot.drag{opacity:.4}
+.slot.ghost{border-style:dashed;background:#eef3ff;border-color:var(--accent)}
+#trackEmpty{padding:22px 12px;text-align:center;color:var(--muted);font-size:12px;line-height:1.7}
+
+/* ---------- 3D 뷰 ---------- */
+#canvasWrap{position:absolute;inset:0}
+#glcanvas{display:block;width:100%;height:100%}
+#viewTools{
+  position:absolute;top:10px;left:10px;display:flex;gap:6px;flex-wrap:wrap;
+  background:rgba(255,255,255,.92);border:1px solid var(--line);
+  border-radius:10px;padding:6px;backdrop-filter:blur(4px)
+}
+#viewTools .vb{
+  border:1px solid var(--line);background:#fff;border-radius:7px;
+  padding:4px 9px;font-size:11.5px;font-weight:700;color:var(--ink)
+}
+#viewTools .vb.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+#hud{
+  position:absolute;top:10px;right:10px;background:rgba(255,255,255,.92);
+  border:1px solid var(--line);border-radius:10px;padding:8px 11px;
+  font-size:11.5px;line-height:1.6;font-weight:700;min-width:150px
+}
+#hud .k{color:var(--muted);font-weight:600}
+#brushBar{
+  position:absolute;bottom:10px;left:10px;display:none;gap:5px;align-items:center;
+  background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:10px;padding:6px 8px
+}
+#brushBar.on{display:flex}
+
+/* ---------- 자격증 시험 배너 ---------- */
+#examBar{
+  position:absolute;top:64px;left:10px;right:10px;display:none;
+  background:rgba(255,255,255,.95);border:1px solid var(--line);
+  border-left:5px solid var(--accent);border-radius:10px;padding:9px 12px
+}
+#examBar.on{display:block}
+#examBar .et{font-size:13px;font-weight:800;margin-bottom:3px}
+#examBar .et .g{
+  display:inline-block;background:var(--accent);color:#fff;border-radius:5px;
+  padding:1px 7px;font-size:11px;margin-right:6px;vertical-align:1px
+}
+#examBar .ed{font-size:12px;color:var(--muted);font-weight:600;line-height:1.55}
+#examBar .eh{
+  font-size:11.5px;color:#7a5c00;background:#fff7e0;border-radius:6px;
+  padding:6px 8px;margin-top:6px;display:none;line-height:1.55;font-weight:600
+}
+#examBar .eh.on{display:block}
+#examBar .ex{
+  position:absolute;top:7px;right:9px;display:flex;gap:5px
+}
+#examBar .ex button{
+  border:1px solid var(--line);background:#fff;border-radius:6px;
+  padding:3px 9px;font-size:11px;font-weight:700;color:var(--muted)
+}
+#examBar.pass{border-left-color:var(--ok);background:#f2fbf5}
+#examBar.fail{border-left-color:var(--err);background:#fff6f6}
+
+/* ---------- 자격증 모달 ---------- */
+.gsec{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.gsec.done{background:#f6fdf8;border-color:#b9e6c8}
+.gsec h3{margin:0 0 3px;font-size:15px;display:flex;align-items:center;gap:7px}
+.gsec .gb{border-radius:6px;color:#fff;font-size:11px;padding:2px 8px;font-weight:800}
+.gsec .gt{font-size:12px;color:var(--muted);margin:0 0 9px;font-weight:600}
+.gsec .ei{
+  display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:8px;
+  border:1px solid var(--line);margin-bottom:5px;background:#fff
+}
+.gsec .ei .mark{
+  width:22px;height:22px;border-radius:50%;flex:none;display:grid;place-items:center;
+  font-size:12px;font-weight:800;background:#eef1f6;color:#9aa5b4
+}
+.gsec .ei.ok .mark{background:var(--ok);color:#fff}
+.gsec .ei b{font-size:13px;display:block}
+.gsec .ei span{font-size:11.5px;color:var(--muted);font-weight:600}
+.gsec .ei button{
+  margin-left:auto;flex:none;border:1px solid var(--accent);background:#fff;
+  color:var(--accent);border-radius:7px;padding:6px 13px;font-size:12px;font-weight:800
+}
+.gsec .issue{
+  width:100%;margin-top:6px;border:none;border-radius:9px;padding:11px;
+  font-size:14px;font-weight:800;color:#fff;background:var(--ok)
+}
+.gsec .issue:disabled{background:#dfe4ee;color:#98a2b2}
+#certWrap{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:10px 0;background:#fff}
+#certWrap svg{display:block;width:100%;height:auto}
+#nameIn{
+  width:100%;border:1px solid var(--line);border-radius:9px;padding:11px 13px;
+  font-size:16px;font-family:inherit;font-weight:700;margin-bottom:10px
+}
+.crow{display:flex;gap:8px}
+.crow button{
+  flex:1;border:1px solid var(--line);background:#fff;border-radius:9px;
+  padding:11px;font-size:13.5px;font-weight:800;color:var(--ink)
+}
+.crow button.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+#brushBar .bl{font-size:11px;font-weight:800;color:var(--muted);margin-right:2px}
+.br{width:24px;height:24px;border-radius:6px;border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}
+.br.sel{box-shadow:0 0 0 2px var(--ink)}
+
+/* ---------- 하단 컨트롤 ---------- */
+#bottom{
+  flex:none;background:var(--panel);border-top:1px solid var(--line);
+  padding:8px 14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap
+}
+.pb{
+  border:1px solid var(--line);background:#fff;border-radius:9px;
+  padding:8px 14px;font-size:13.5px;font-weight:800;color:var(--ink)
+}
+.pb.main{background:var(--ok);border-color:var(--ok);color:#fff}
+.pb.stop{background:#fff0f0;border-color:#f5c2c4;color:var(--err)}
+.pb:disabled{opacity:.4;cursor:not-allowed}
+#speed{font-size:13px;font-weight:700;border:1px solid var(--line);border-radius:8px;padding:7px}
+#status{
+  flex:1;min-width:200px;font-size:12.5px;font-weight:700;color:var(--muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+#status.err{color:var(--err)}
+#status.ok{color:var(--ok)}
+
+/* ---------- 오류 패널 ---------- */
+#errors{
+  flex:none;max-height:118px;overflow:auto;background:#fff5f5;
+  border-top:1px solid #f3cdcf;padding:7px 14px;display:none
+}
+#errors.on{display:block}
+#errors .e{font-size:12px;font-weight:700;color:#b02329;padding:2px 0;line-height:1.5}
+#errors .e .n{
+  display:inline-block;min-width:20px;background:#e5484d;color:#fff;
+  border-radius:5px;text-align:center;margin-right:6px;font-size:10.5px;padding:1px 4px
+}
+#errors .e.w{color:#8a5a00}
+#errors .e.w .n{background:var(--warn)}
+
+/* ---------- 모달 ---------- */
+#modal{
+  position:fixed;inset:0;background:rgba(20,26,36,.45);display:none;
+  align-items:center;justify-content:center;padding:20px;z-index:50
+}
+#modal.on{display:flex}
+#modalBox{
+  background:#fff;border-radius:14px;max-width:640px;width:100%;
+  max-height:82vh;overflow:auto;padding:20px 22px
+}
+#modalBox h2{margin:0 0 12px;font-size:17px}
+#modalBox .mrow{
+  display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);
+  border-radius:10px;padding:11px;margin-bottom:8px
+}
+#modalBox .mrow b{display:block;font-size:13.5px;margin-bottom:3px}
+#modalBox .mrow p{margin:0;font-size:12px;color:var(--muted);line-height:1.6}
+#modalBox .mrow button{
+  margin-left:auto;flex:none;border:1px solid var(--accent);background:var(--accent);
+  color:#fff;border-radius:8px;padding:7px 13px;font-size:12.5px;font-weight:700
+}
+#modalClose{
+  border:1px solid var(--line);background:#fff;border-radius:8px;
+  padding:8px 16px;font-size:13px;font-weight:700;float:right;margin-top:6px
+}
+#printList{font-size:13px;line-height:1.9}
+#printList li{margin-bottom:2px}
+.note{
+  background:#f0f5ff;border:1px solid #cfdefb;border-radius:9px;
+  padding:10px 12px;font-size:12px;line-height:1.65;color:#334;margin-bottom:12px
+}
+
+/* ---------- 인쇄 ---------- */
+@media print{
+  @page{ size:A4 landscape; margin:8mm }
+  body{overflow:visible}
+  #app,#modalClose,.noprint{display:none!important}
+  #modal{position:static;background:#fff;display:block!important;padding:0}
+  #modalBox{max-height:none;box-shadow:none;max-width:none;padding:0}
+  #modalBox h2{display:none}
+  #certWrap{border:none;margin:0}
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div id="topbar">
+    <h1>🚁 BRC-105 카드코딩 시뮬레이터</h1>
+    <span class="tag">모드: 카드코딩</span>
+    <span class="sp"></span>
+    <button class="tbtn" id="btnMission">연습 미션</button>
+    <button class="tbtn" id="btnExam">🏅 자격증</button>
+    <button class="tbtn" id="btnBrush">필드 편집</button>
+    <button class="tbtn" id="btnPrint">카드 순서 인쇄</button>
+    <button class="tbtn" id="btnSave">저장</button>
+    <button class="tbtn" id="btnLoad">불러오기</button>
+    <button class="tbtn" id="btnClear">전체 지우기</button>
+  </div>
+
+  <div id="main">
+    <div class="panel" id="palette">
+      <div class="phead">카드 팔레트</div>
+      <div id="catTabs"></div>
+      <div id="cardList"></div>
+    </div>
+
+    <div class="panel" id="trackPane">
+      <div class="phead">코드 트랙 <span class="cnt" id="cardCount">0 / 120</span></div>
+      <div id="track"><div id="trackEmpty">왼쪽 카드를 눌러 추가하세요.<br>트랙의 카드는 끌어서 순서를 바꿀 수 있어요.</div></div>
+    </div>
+
+    <div class="panel" id="viewPane">
+      <div id="canvasWrap"><canvas id="glcanvas"></canvas></div>
+      <div id="viewTools">
+        <button class="vb" data-view="top">위에서</button>
+        <button class="vb on" data-view="iso">비스듬히</button>
+        <button class="vb" data-view="back">뒤에서</button>
+        <button class="vb" id="btnTrail">궤적 지우기</button>
+      </div>
+      <div id="hud"></div>
+      <div id="examBar"></div>
+      <div id="brushBar">
+        <span class="bl">붓</span>
+        <button class="br sel" data-brush="none" style="background:#e9edf3" title="지우개"></button>
+        <button class="br" data-brush="obstacle" style="background:#4a5568" title="장애물"></button>
+        <button class="br" data-brush="red" style="background:#e5484d" title="빨강 바닥"></button>
+        <button class="br" data-brush="yellow" style="background:#f5c518" title="노랑 바닥"></button>
+        <button class="br" data-brush="green" style="background:#12a150" title="초록 바닥"></button>
+        <button class="br" data-brush="blue" style="background:#2f6fed" title="파랑 바닥"></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="errors"></div>
+
+  <div id="bottom">
+    <button class="pb main" id="btnRun">▶ 실행</button>
+    <button class="pb" id="btnPause" disabled>⏸ 일시정지</button>
+    <button class="pb" id="btnStep">⏭ 한 단계</button>
+    <button class="pb stop" id="btnStop" disabled>⏹ 정지</button>
+    <select id="speed">
+      <option value="0.5">0.5배 (느리게)</option>
+      <option value="1" selected>1배</option>
+      <option value="2">2배</option>
+      <option value="4">4배 (빠르게)</option>
+    </select>
+    <div id="status">카드를 배열해 보세요.</div>
+  </div>
+</div>
+
+<div id="modal"><div id="modalBox"></div></div>
+<input type="file" id="fileInput" accept=".json" style="display:none">
+
+<!-- =====================================================================
+     로직 블록 : DOM / Three.js 의존 없는 순수 코드
+     (자동 테스트가 이 구간만 추출해서 검증합니다. 순서를 바꾸지 마세요.)
+     ===================================================================== -->
+<script>
+/*===LOGIC_START===*/
+
+/* ---------------------------------------------------------------
+   1. 카드 정의 — 기본 43장 / 8 카테고리 (BYROBOT.EDU Lesson 3 기준)
+   colors 필드는 넣지 않습니다. 실물 카드 뒷면 색 조합의 공식 매핑값을
+   확인하지 못했으므로, 추측한 색을 표시해 학생을 혼란시키지 않습니다.
+--------------------------------------------------------------- */
+const CAT = {
+  code : { name:'코딩',   color:'var(--c-code)'  },
+  move : { name:'이동',   color:'var(--c-move)'  },
+  set  : { name:'설정',   color:'var(--c-set)'   },
+  light: { name:'라이트', color:'var(--c-light)' },
+  act  : { name:'동작',   color:'var(--c-act)'   },
+  cond : { name:'조건',   color:'var(--c-if)'    },
+  loop : { name:'반복',   color:'var(--c-loop)'  },
+  mode : { name:'모드',   color:'var(--c-mode)'  },
+  calib: { name:'캘리브', color:'var(--c-mode)'  }
+};
+
+const CARDS = [
+  // 모드 (2)
+  { id:'mode_card',   cat:'mode',  label:'카드코딩 모드', ic:'🃏', op:{type:'MODE'} },
+  { id:'mode_motion', cat:'mode',  label:'모션코딩 모드', ic:'👋', op:{type:'MODE'} },
+  // 코딩 (2)
+  { id:'code_start',  cat:'code',  label:'코딩 시작', ic:'▶', op:{type:'START'} },
+  { id:'code_end',    cat:'code',  label:'코딩 끝',   ic:'■', op:{type:'END'} },
+  // 동작 (1)
+  { id:'wait_1s',     cat:'act',   label:'1초 기다림', ic:'⏱', op:{type:'WAIT'} },
+  // 라이트 (5)
+  { id:'light_red',    cat:'light', label:'빨간불 켜기', ic:'●', op:{type:'LED', color:'#e5484d'} },
+  { id:'light_yellow', cat:'light', label:'노란불 켜기', ic:'●', op:{type:'LED', color:'#f5c518'} },
+  { id:'light_green',  cat:'light', label:'초록불 켜기', ic:'●', op:{type:'LED', color:'#12a150'} },
+  { id:'light_blue',   cat:'light', label:'파란불 켜기', ic:'●', op:{type:'LED', color:'#2f6fed'} },
+  { id:'light_off',    cat:'light', label:'불 끄기',     ic:'○', op:{type:'LED', color:null} },
+  // 이동 (10)
+  { id:'takeoff',    cat:'move', label:'이륙',   ic:'🛫', op:{type:'TAKEOFF'} },
+  { id:'land',       cat:'move', label:'착륙',   ic:'🛬', op:{type:'LAND'} },
+  { id:'forward',    cat:'move', label:'전진',   ic:'↑', op:{type:'MOVE', plane:true, rel:0,    name:'전진'} },
+  { id:'backward',   cat:'move', label:'후진',   ic:'↓', op:{type:'MOVE', plane:true, rel:180,  name:'후진'} },
+  { id:'move_left',  cat:'move', label:'왼쪽',   ic:'←', op:{type:'MOVE', plane:true, rel:90,   name:'좌로 이동'} },
+  { id:'move_right', cat:'move', label:'오른쪽', ic:'→', op:{type:'MOVE', plane:true, rel:-90,  name:'우로 이동'} },
+  { id:'move_up',    cat:'move', label:'상승',   ic:'⤒', op:{type:'MOVE', plane:false, sign:1,  name:'상승'} },
+  { id:'move_down',  cat:'move', label:'하강',   ic:'⤓', op:{type:'MOVE', plane:false, sign:-1, name:'하강'} },
+  { id:'turn_left',  cat:'move', label:'좌회전', ic:'↺', op:{type:'TURN', sign:1} },
+  { id:'turn_right', cat:'move', label:'우회전', ic:'↻', op:{type:'TURN', sign:-1} },
+  // 설정 (6)
+  { id:'dist_03', cat:'set', label:'0.3미터', ic:'📏', op:{type:'SET_DIST', v:0.3} },
+  { id:'dist_05', cat:'set', label:'0.5미터', ic:'📏', op:{type:'SET_DIST', v:0.5} },
+  { id:'dist_10', cat:'set', label:'1미터',   ic:'📏', op:{type:'SET_DIST', v:1.0} },
+  { id:'ang_30',  cat:'set', label:'30도',    ic:'📐', op:{type:'SET_ANG', v:30} },
+  { id:'ang_45',  cat:'set', label:'45도',    ic:'📐', op:{type:'SET_ANG', v:45} },
+  { id:'ang_90',  cat:'set', label:'90도',    ic:'📐', op:{type:'SET_ANG', v:90} },
+  // 조건 (7)
+  { id:'if_obstacle', cat:'cond', label:'앞쪽 장애물 발견하면', ic:'🚧', op:{type:'IF', cond:'obstacle'} },
+  { id:'if_red',      cat:'cond', label:'빨간색 바닥 발견하면', ic:'🟥', op:{type:'IF', cond:'red'} },
+  { id:'if_yellow',   cat:'cond', label:'노란색 바닥 발견하면', ic:'🟨', op:{type:'IF', cond:'yellow'} },
+  { id:'if_green',    cat:'cond', label:'녹색 바닥 발견하면',   ic:'🟩', op:{type:'IF', cond:'green'} },
+  { id:'if_blue',     cat:'cond', label:'파란색 바닥 발견하면', ic:'🟦', op:{type:'IF', cond:'blue'} },
+  { id:'cond_else',   cat:'cond', label:'조건이 맞지 않으면',   ic:'⤵', op:{type:'ELSE'} },
+  { id:'cond_end',    cat:'cond', label:'조건 끝',             ic:'⌐', op:{type:'IF_END'} },
+  // 반복 (6)
+  { id:'loop_inf',   cat:'loop', label:'무한 반복',   ic:'∞', op:{type:'LOOP', count:Infinity} },
+  { id:'loop_2',     cat:'loop', label:'2회 반복',    ic:'2', op:{type:'LOOP', count:2} },
+  { id:'loop_3',     cat:'loop', label:'3회 반복',    ic:'3', op:{type:'LOOP', count:3} },
+  { id:'loop_4',     cat:'loop', label:'4회 반복',    ic:'4', op:{type:'LOOP', count:4} },
+  { id:'loop_break', cat:'loop', label:'반복 나가기', ic:'⏏', op:{type:'BREAK'} },
+  { id:'loop_end',   cat:'loop', label:'반복 끝',     ic:'⌐', op:{type:'LOOP_END'} },
+  // 캘리브레이션 (4) — 실물 센서 보정 절차이므로 시뮬 대상 아님
+  { id:'calib_15', cat:'calib', label:'컬러 캘리브레이션 1/5', ic:'🎨', op:{type:'CALIB'} },
+  { id:'calib_26', cat:'calib', label:'컬러 캘리브레이션 2/6', ic:'🎨', op:{type:'CALIB'} },
+  { id:'calib_37', cat:'calib', label:'컬러 캘리브레이션 3/7', ic:'🎨', op:{type:'CALIB'} },
+  { id:'calib_48', cat:'calib', label:'컬러 캘리브레이션 4/8', ic:'🎨', op:{type:'CALIB'} }
+];
+
+const CARD_MAP = {};
+CARDS.forEach(c => CARD_MAP[c.id] = c);
+
+const MAX_CARDS   = 120;   // 드론 메모리 한계
+const TAKEOFF_H   = 1.0;   // 이륙 높이 (m)
+const MIN_H       = 0.3;   // 하강 하한 (m)
+const STEP_LIMIT  = 5000;  // 무한 루프 안전장치
+
+/* ---------------------------------------------------------------
+   2. 유틸
+--------------------------------------------------------------- */
+// 부동소수 누적 오차 차단. cos(90°)=6.1e-17 같은 찌꺼기를 없앤다.
+const r6   = v => Math.round(v * 1e6) / 1e6;
+// heading은 항상 정수 도(degree)로 유지한다. 라디안 누적은 359.99999를 만든다.
+const norm = h => ((Math.round(h) % 360) + 360) % 360;
+const cell = (x, y) => Math.round(x) + ',' + Math.round(y);
+
+function newState(){
+  return { x:0, y:0, z:0, heading:0, flying:false, led:null, moveUnit:1.0, turnUnit:90 };
+}
+function newField(){
+  return { obstacles:{}, floors:{} };   // 'cx,cy' -> true / 색상키
+}
+const posOf = S => ({ x:S.x, y:S.y, z:S.z });
+
+/* ---------------------------------------------------------------
+   3. 파서 — 재귀 하강. 카드 배열(문자열 id)을 AST로 바꾼다.
+--------------------------------------------------------------- */
+function parse(ids){
+  const errors = [], warns = [];
+  const ctx = { ids, i:0, errors };
+
+  if (ids.length === 0) return { body:[], errors:[{idx:-1, msg:'카드가 없어요.'}], warns:[] };
+  if (ids.length > MAX_CARDS)
+    errors.push({ idx:MAX_CARDS, msg:`드론 메모리는 카드 ${MAX_CARDS}장까지예요. 지금 ${ids.length}장이에요.` });
+
+  // 모드 카드는 프로그램 앞부분에 올 수 있다 (실행에는 영향 없음)
+  while (ctx.i < ids.length && CARD_MAP[ids[ctx.i]] && CARD_MAP[ids[ctx.i]].cat === 'mode') ctx.i++;
+
+  if (ids[ctx.i] !== 'code_start')
+    errors.push({ idx:Math.min(ctx.i, ids.length-1), msg:"맨 앞에 '코딩 시작' 카드가 필요해요." });
+  else ctx.i++;
+
+  const body = parseStmts(ctx, null);
+
+  if (ids[ctx.i] === 'code_end') ctx.i++;
+  else errors.push({ idx:ids.length-1, msg:"맨 뒤에 '코딩 끝' 카드가 필요해요." });
+
+  if (ctx.i < ids.length)
+    errors.push({ idx:ctx.i, msg:"'코딩 끝' 뒤에 카드가 더 있어요. 여기부터는 실행되지 않아요." });
+
+  checkSemantics(ids, body, errors, warns);
+  errors.sort((a,b) => a.idx - b.idx);
+  return { body, errors, warns };
+}
+
+function parseStmts(ctx, closers){
+  const out = [];
+  while (ctx.i < ctx.ids.length){
+    const id = ctx.ids[ctx.i];
+    if (id === 'code_end') break;
+    if (closers && closers.indexOf(id) >= 0) break;
+
+    // 짝 없는 닫기 카드 — 건너뛰고 계속 파싱해서 오류를 한 번에 모두 보여준다
+    if (id === 'loop_end'){
+      ctx.errors.push({ idx:ctx.i, msg:"짝이 되는 반복 카드가 없는 '반복 끝'이에요." }); ctx.i++; continue;
+    }
+    if (id === 'cond_end'){
+      ctx.errors.push({ idx:ctx.i, msg:"짝이 되는 조건 카드가 없는 '조건 끝'이에요." }); ctx.i++; continue;
+    }
+    if (id === 'cond_else'){
+      ctx.errors.push({ idx:ctx.i, msg:"'조건이 맞지 않으면'은 조건 카드 뒤에서만 쓸 수 있어요." }); ctx.i++; continue;
+    }
+    if (id === 'code_start'){
+      ctx.errors.push({ idx:ctx.i, msg:"'코딩 시작' 카드가 두 번 나왔어요." }); ctx.i++; continue;
+    }
+    out.push(parseStmt(ctx));
+  }
+  return out;
+}
+
+function parseStmt(ctx){
+  const idx  = ctx.i;
+  const id   = ctx.ids[idx];
+  const card = CARD_MAP[id];
+  ctx.i++;
+
+  if (!card){
+    ctx.errors.push({ idx, msg:`알 수 없는 카드예요 (${id}).` });
+    return { type:'Nop', idx };
+  }
+
+  if (card.op.type === 'LOOP'){
+    const body = parseStmts(ctx, ['loop_end']);
+    if (ctx.ids[ctx.i] === 'loop_end') ctx.i++;
+    else ctx.errors.push({ idx, msg:`'${card.label}' 카드의 짝인 '반복 끝'이 없어요.` });
+    return { type:'Loop', count:card.op.count, label:card.label, idx, body };
+  }
+
+  if (card.op.type === 'IF'){
+    const then = parseStmts(ctx, ['cond_else','cond_end']);
+    let alt = [];
+    if (ctx.ids[ctx.i] === 'cond_else'){ ctx.i++; alt = parseStmts(ctx, ['cond_end']); }
+    if (ctx.ids[ctx.i] === 'cond_end') ctx.i++;
+    else ctx.errors.push({ idx, msg:`'${card.label}' 카드의 짝인 '조건 끝'이 없어요.` });
+    return { type:'If', cond:card.op.cond, label:card.label, idx, then, alt };
+  }
+
+  return { type:'Cmd', id, idx, op:card.op, label:card.label };
+}
+
+/* 의미 검사 — 문법은 맞지만 드론이 못 하는 일들 */
+function checkSemantics(ids, body, errors, warns){
+  // (1) 반복문 밖의 '반복 나가기'
+  (function walk(nodes, depth){
+    for (const n of nodes){
+      if (n.type === 'Loop') walk(n.body, depth + 1);
+      else if (n.type === 'If'){ walk(n.then, depth); walk(n.alt, depth); }
+      else if (n.type === 'Cmd' && n.op.type === 'BREAK' && depth === 0)
+        errors.push({ idx:n.idx, msg:"'반복 나가기'는 반복 카드 안에서만 쓸 수 있어요." });
+    }
+  })(body, 0);
+
+  // (2) 이륙 전 이동 — 카드 순서를 그대로 훑어서 학생이 이해하기 쉬운 형태로 검사
+  const moveIds = ['forward','backward','move_left','move_right','move_up','move_down','turn_left','turn_right'];
+  const tIdx = ids.indexOf('takeoff');
+  const mIdx = ids.findIndex(id => moveIds.indexOf(id) >= 0);
+  if (mIdx >= 0 && (tIdx < 0 || mIdx < tIdx))
+    errors.push({ idx:mIdx, msg:`이륙하지 않고 '${CARD_MAP[ids[mIdx]].label}' 할 수 없어요. 앞에 '이륙' 카드를 넣어 주세요.` });
+
+  // (3) 착륙 누락 — 오류는 아니지만 경고
+  if (tIdx >= 0 && ids.indexOf('land') < 0)
+    warns.push({ idx:ids.length-1, msg:"'착륙' 카드가 없어요. 드론이 공중에 멈춰 있게 돼요." });
+
+  // (4) 무한 반복 안에 '반복 나가기'가 없음
+  (function walkInf(nodes){
+    for (const n of nodes){
+      if (n.type === 'Loop'){
+        if (n.count === Infinity && !hasBreak(n.body))
+          warns.push({ idx:n.idx, msg:"'무한 반복' 안에 '반복 나가기'가 없어요. 영원히 멈추지 않아요." });
+        walkInf(n.body);
+      } else if (n.type === 'If'){ walkInf(n.then); walkInf(n.alt); }
+    }
+  })(body);
+}
+
+function hasBreak(nodes){
+  for (const n of nodes){
+    if (n.type === 'Cmd' && n.op.type === 'BREAK') return true;
+    if (n.type === 'If' && (hasBreak(n.then) || hasBreak(n.alt))) return true;
+    // 중첩 반복 안의 break는 그 안쪽 반복을 빠져나가므로 여기서는 세지 않는다
+  }
+  return false;
+}
+
+/* ---------------------------------------------------------------
+   4. 센서 판정 — 가상 필드를 조회한다
+--------------------------------------------------------------- */
+function sense(cond, S, F){
+  if (cond === 'obstacle'){
+    const rad = S.heading * Math.PI / 180;
+    return !!F.obstacles[cell(S.x + Math.cos(rad), S.y + Math.sin(rad))];
+  }
+  return F.floors[cell(S.x, S.y)] === cond;
+}
+
+/* ---------------------------------------------------------------
+   5. 실행기 — 제너레이터.
+   명령을 하나씩 바깥으로 넘겨주므로 일시정지·단계실행·속도조절이
+   전부 바깥(UI)에서 제어된다.
+--------------------------------------------------------------- */
+class StepLimitError extends Error {}
+
+function* execBody(body, S, F, ctr){
+  for (const n of body){
+    const r = yield* execNode(n, S, F, ctr);
+    if (r) return r;
+  }
+  return null;
+}
+
+function* execNode(n, S, F, ctr){
+  if (++ctr.steps > ctr.max) throw new StepLimitError();
+
+  if (n.type === 'Nop') return null;
+
+  if (n.type === 'Loop'){
+    if (n.count === Infinity){
+      while (true){
+        if (++ctr.steps > ctr.max) throw new StepLimitError();
+        const r = yield* execBody(n.body, S, F, ctr);
+        if (r === 'BREAK') break;
+      }
+    } else {
+      for (let i = 0; i < n.count; i++){
+        const r = yield* execBody(n.body, S, F, ctr);
+        if (r === 'BREAK') break;
+      }
+    }
+    return null;
+  }
+
+  if (n.type === 'If'){
+    const hit = sense(n.cond, S, F);
+    yield { kind:'sense', idx:n.idx, cond:n.cond, hit, label:n.label };
+    return yield* execBody(hit ? n.then : n.alt, S, F, ctr);
+  }
+
+  const op = n.op;
+  switch (op.type){
+    case 'BREAK':
+      yield { kind:'note', idx:n.idx, label:'반복 나가기' };
+      return 'BREAK';
+
+    case 'MODE': case 'START': case 'END': case 'CALIB':
+      return null;
+
+    case 'SET_DIST':
+      S.moveUnit = op.v;
+      yield { kind:'set', idx:n.idx, label:`이동 단위 ${op.v}m` };
+      return null;
+
+    case 'SET_ANG':
+      S.turnUnit = op.v;
+      yield { kind:'set', idx:n.idx, label:`회전 단위 ${op.v}도` };
+      return null;
+
+    case 'LED':
+      S.led = op.color;
+      yield { kind:'led', idx:n.idx, color:op.color, label:n.label };
+      return null;
+
+    case 'WAIT':
+      yield { kind:'wait', idx:n.idx, sec:1, label:'1초 기다림' };
+      return null;
+
+    case 'TAKEOFF': {
+      if (S.flying){ yield { kind:'note', idx:n.idx, label:'이미 날고 있어요' }; return null; }
+      const from = posOf(S);
+      S.flying = true; S.z = TAKEOFF_H;
+      yield { kind:'move', idx:n.idx, from, to:posOf(S), label:'이륙' };
+      return null;
+    }
+
+    case 'LAND': {
+      const from = posOf(S);
+      S.flying = false; S.z = 0;
+      yield { kind:'move', idx:n.idx, from, to:posOf(S), label:'착륙' };
+      return null;
+    }
+
+    case 'MOVE': {
+      if (!S.flying){
+        yield { kind:'note', idx:n.idx, label:'이륙하지 않아 움직일 수 없어요' };
+        return null;
+      }
+      const from = posOf(S);
+      if (op.plane){
+        const rad = (S.heading + op.rel) * Math.PI / 180;
+        const nx = r6(S.x + Math.cos(rad) * S.moveUnit);
+        const ny = r6(S.y + Math.sin(rad) * S.moveUnit);
+        if (F.obstacles[cell(nx, ny)]){
+          yield { kind:'blocked', idx:n.idx, from, to:from, label:op.name + ' — 장애물!' };
+          return null;
+        }
+        S.x = nx; S.y = ny;
+      } else {
+        S.z = r6(Math.max(MIN_H, S.z + op.sign * S.moveUnit));
+      }
+      yield { kind:'move', idx:n.idx, from, to:posOf(S), label:op.name };
+      return null;
+    }
+
+    case 'TURN': {
+      const fromH = S.heading;
+      const rawTo = fromH + op.sign * S.turnUnit;   // 애니메이션용 (정규화 전)
+      S.heading = norm(rawTo);
+      yield { kind:'turn', idx:n.idx, fromH, rawTo, toH:S.heading, label:n.label };
+      return null;
+    }
+  }
+  return null;
+}
+
+/* ---------------------------------------------------------------
+   6. 미션 프리셋
+--------------------------------------------------------------- */
+const MISSIONS = [
+  {
+    name:'1. 사각형 비행',
+    desc:'반복문을 써서 한 변 1m짜리 정사각형을 그리고 출발점으로 돌아오세요.',
+    field:{ obstacles:{}, floors:{} },
+    cards:['mode_card','code_start','takeoff','loop_4','forward','turn_left','loop_end','land','code_end']
+  },
+  {
+    name:'2. 장애물 회피',
+    desc:'앞에 벽이 있어요. 무한 반복 + 조건문 + 반복 나가기로 U턴한 뒤 착륙하세요.',
+    field:{ obstacles:{'3,0':true,'3,1':true,'3,-1':true}, floors:{} },
+    cards:['mode_card','code_start','takeoff','loop_inf','if_obstacle','turn_left','turn_left','loop_break',
+           'cond_else','forward','cond_end','loop_end','land','code_end']
+  },
+  {
+    name:'3. 빨간 바닥 찾기',
+    desc:'앞으로 가다가 빨간색 바닥을 만나면 빨간불을 켜고 착륙하세요.',
+    field:{ obstacles:{}, floors:{'4,0':'red','2,0':'yellow'} },
+    cards:['mode_card','code_start','takeoff','loop_inf','if_red','light_red','loop_break',
+           'cond_else','forward','cond_end','loop_end','land','code_end']
+  },
+  {
+    name:'4. 미로 탈출',
+    desc:'벽을 만나면 오른쪽으로 돌고, 아니면 앞으로. 초록 바닥이 출구예요.',
+    field:{
+      obstacles:{'2,0':true,'2,1':true,'2,2':true,'0,3':true,'1,3':true,'2,3':true,'-1,-2':true},
+      floors:{'0,2':'green'}
+    },
+    cards:['mode_card','code_start','takeoff','code_end']
+  }
+];
+
+/* ---------------------------------------------------------------
+   7. 자격증 실기 시험 — 3급 / 2급 / 1급, 각 3과제
+   연습 미션과 달리 예시 카드를 주지 않는다. 스스로 짜야 합격이다.
+--------------------------------------------------------------- */
+const EXAMS = [
+  /* ---- 3급 : 기본 조종 (반복·조건 없이) ---- */
+  { id:'g3-1', grade:3, name:'첫 비행',
+    desc:'이륙해서 앞으로 2칸 간 뒤 목표 지점에 착륙하세요.',
+    hint:'코딩 시작 → 이륙 → 전진 → 전진 → 착륙 → 코딩 끝',
+    field:{ obstacles:{}, floors:{} },
+    goal:{ land:[2,0] } },
+
+  { id:'g3-2', grade:3, name:'되돌아오기',
+    desc:'앞으로 2칸 갔다가 처음 자리로 돌아와 착륙하세요.',
+    hint:'후진 카드를 쓰면 방향을 바꾸지 않고 되돌아올 수 있어요.',
+    field:{ obstacles:{}, floors:{} },
+    goal:{ visit:[[2,0]], land:[0,0] } },
+
+  { id:'g3-3', grade:3, name:'ㄱ자 코스',
+    desc:'앞으로 2칸 간 뒤, 왼쪽으로 2칸 더 가서 착륙하세요.',
+    hint:'왼쪽 카드는 드론이 바라보는 방향 기준으로 옆으로 미끄러지듯 움직여요.',
+    field:{ obstacles:{}, floors:{} },
+    goal:{ visit:[[2,0]], land:[2,2] } },
+
+  /* ---- 2급 : 반복문 ---- */
+  { id:'g2-1', grade:2, name:'정사각형 비행',
+    desc:'한 변이 1칸인 정사각형을 그리며 날고, 처음 자리·처음 방향으로 돌아오세요.',
+    hint:'(전진 → 좌회전)을 4번 반복하면 돼요. 반복 카드를 꼭 쓰세요.',
+    field:{ obstacles:{}, floors:{} },
+    goal:{ visit:[[1,0],[1,1],[0,1]], land:[0,0], heading:0, need:'loop' } },
+
+  { id:'g2-2', grade:2, name:'계단 오르기',
+    desc:'앞으로 가면서 위로 올라가기를 3번 반복해, 높이 4m까지 올라간 뒤 착륙하세요.',
+    hint:'(전진 → 상승)을 3번 반복해요. 이륙하면 이미 1m이니 3번 올라가면 4m예요.',
+    field:{ obstacles:{}, floors:{} },
+    goal:{ land:[3,0], minHeight:4, need:'loop' } },
+
+  { id:'g2-3', grade:2, name:'계단 코스',
+    desc:'전진과 왼쪽 이동을 번갈아 3번 반복해 대각선 계단 모양으로 날아가세요.',
+    hint:'(전진 → 왼쪽)을 3번 반복하면 (3, 3)에 도착해요.',
+    field:{ obstacles:{}, floors:{} },
+    goal:{ visit:[[1,1],[2,2]], land:[3,3], need:'loop' } },
+
+  /* ---- 1급 : 조건문 ---- */
+  { id:'g1-1', grade:1, name:'벽 앞에서 멈추기',
+    desc:'앞에 벽이 나올 때까지 계속 전진하다가, 벽을 만나면 멈춰서 착륙하세요.',
+    hint:'무한 반복 안에 (앞쪽 장애물 발견하면 → 반복 나가기 / 아니면 → 전진)을 넣어요.',
+    field:{ obstacles:{'4,-1':true,'4,0':true,'4,1':true}, floors:{} },
+    goal:{ land:[3,0], need:'cond' } },
+
+  { id:'g1-2', grade:1, name:'파란 바닥 찾기',
+    desc:'앞으로 가다가 파란색 바닥을 만나면 파란불을 켜고 착륙하세요. 노란 바닥에 속지 마세요.',
+    hint:'파란색 바닥 발견하면 → 파란불 켜기 → 반복 나가기 / 아니면 → 전진',
+    field:{ obstacles:{}, floors:{'2,0':'yellow','4,0':'blue'} },
+    goal:{ land:[4,0], led:'#2f6fed', need:'cond' } },
+
+  { id:'g1-3', grade:1, name:'미로 탈출',
+    desc:'벽을 만나면 왼쪽으로 돌고, 아니면 앞으로 갑니다. 초록색 바닥이 출구예요.',
+    hint:'조건 안에 조건을 넣어요. 초록 바닥이면 반복 나가기, 아니면 (벽이면 좌회전 / 아니면 전진).',
+    field:{
+      obstacles:{'3,0':true,'3,1':true,'3,2':true,'2,3':true,'1,3':true,'-1,2':true},
+      floors:{'0,2':'green'}
+    },
+    goal:{ land:[0,2], need:'cond' } }
+];
+
+const GRADES = [3, 2, 1];
+const GRADE_THEME = {
+  3:{ ko:'3급', en:'THIRD CLASS',  metal:'브론즈', c1:'#b0743c', c2:'#e8bd8c', c3:'#7d4f24', topic:'기본 조종' },
+  2:{ ko:'2급', en:'SECOND CLASS', metal:'실버',   c1:'#78838f', c2:'#ccd5de', c3:'#525c68', topic:'반복문' },
+  1:{ ko:'1급', en:'FIRST CLASS',  metal:'골드',   c1:'#bf9a22', c2:'#f2dd8b', c3:'#8a6d10', topic:'조건문' }
+};
+const examsOf = g => EXAMS.filter(e => e.grade === g);
+
+/* 합격 판정 — 통과하지 못한 이유를 학생이 읽을 수 있는 문장으로 돌려준다 */
+function judge(exam, trace, st, cards){
+  const g = exam.goal, bad = [];
+
+  if (st.flying) bad.push('착륙하지 않았어요. 마지막에 착륙 카드가 필요해요.');
+
+  if (g.land){
+    const [gx, gy] = g.land;
+    if (Math.abs(st.x - gx) > 0.2 || Math.abs(st.y - gy) > 0.2)
+      bad.push(`목표 지점 (${gx}, ${gy})에 착륙해야 해요. 지금은 (${st.x.toFixed(1)}, ${st.y.toFixed(1)})에 있어요.`);
+  }
+  if (g.visit) g.visit.forEach(([vx, vy]) => {
+    if (!trace.visited[cell(vx, vy)]) bad.push(`(${vx}, ${vy}) 칸을 지나가야 해요.`);
+  });
+  if (g.heading != null && st.heading !== g.heading)
+    bad.push(`마지막에 처음 방향(${g.heading}°)을 봐야 해요. 지금은 ${st.heading}°를 보고 있어요.`);
+  if (g.minHeight && trace.maxZ < g.minHeight - 1e-6)
+    bad.push(`${g.minHeight}m 높이까지 올라가야 해요. 가장 높이 올라간 건 ${trace.maxZ.toFixed(1)}m예요.`);
+  if (g.led && st.led !== g.led)
+    bad.push('마지막에 정해진 색 불을 켜 두어야 해요.');
+  if (g.need === 'loop' && !cards.some(id => CARD_MAP[id] && CARD_MAP[id].op.type === 'LOOP'))
+    bad.push('이 과제는 반복 카드를 꼭 사용해야 해요.');
+  if (g.need === 'cond' && !cards.some(id => CARD_MAP[id] && CARD_MAP[id].op.type === 'IF'))
+    bad.push('이 과제는 조건 카드를 꼭 사용해야 해요.');
+
+  return bad;
+}
+
+/* ---------------------------------------------------------------
+   8. 자격증 그림 (SVG)
+   외부 이미지·폰트를 쓰지 않으므로 그대로 PNG로 변환할 수 있다.
+--------------------------------------------------------------- */
+function esc(s){
+  return String(s).replace(/[&<>"']/g, c =>
+    ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&apos;' }[c]));
+}
+
+// 한글 글자폭 어림값. SVG에는 자동 정렬이 없어서 아이콘+글자 묶음을 가운데
+// 맞추려면 폭을 직접 계산해야 한다.
+function textW(s, size){
+  let w = 0;
+  for (const ch of String(s)){
+    if (ch === ' ') w += size * 0.34;
+    else if (ch.charCodeAt(0) < 128) w += size * 0.55;
+    else w += size;
+  }
+  return w;
+}
+
+function certSVG(o){
+  const t  = GRADE_THEME[o.grade];
+  const W = 1754, H = 1240, CX = W / 2;
+  const FONT = "Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif";
+  const name = esc(o.name || '');
+  const ms   = examsOf(o.grade);
+
+  // 모서리 장식 — 프로펠러를 단순화한 네잎 문양
+  const corner = (x, y, rot) => `
+    <g transform="translate(${x},${y}) rotate(${rot})" fill="none" stroke="${t.c1}" stroke-width="3">
+      <path d="M0,44 A44,44 0 0,1 44,0" />
+      <path d="M0,60 A60,60 0 0,1 60,0" stroke-width="1.5" stroke="${t.c3}"/>
+      <circle cx="30" cy="30" r="5" fill="${t.c1}" stroke="none"/>
+      <path d="M16,30 h-9 M44,30 h9 M30,16 v-9 M30,44 v9" stroke-width="2.5"/>
+    </g>`;
+
+  // 드론 일러스트 (위에서 본 모습) — 앞쪽 프로펠러가 빨강인 실물과 같은 배색
+  const drone = `
+    <g transform="translate(${CX},264)">
+      <g stroke="${t.c3}" stroke-width="8" stroke-linecap="round">
+        <path d="M-38,-38 L38,38 M38,-38 L-38,38"/>
+      </g>
+      <circle cx="-48" cy="-48" r="27" fill="#e5484d" fill-opacity=".22" stroke="#e5484d" stroke-width="3.5"/>
+      <circle cx="48"  cy="-48" r="27" fill="#e5484d" fill-opacity=".22" stroke="#e5484d" stroke-width="3.5"/>
+      <circle cx="-48" cy="48"  r="27" fill="${t.c1}" fill-opacity=".18" stroke="${t.c3}" stroke-width="3.5"/>
+      <circle cx="48"  cy="48"  r="27" fill="${t.c1}" fill-opacity=".18" stroke="${t.c3}" stroke-width="3.5"/>
+      <rect x="-28" y="-28" width="56" height="56" rx="14" fill="#2f3846"/>
+      <circle cx="0" cy="0" r="10" fill="${t.c2}"/>
+      <path d="M-11,-38 h22" stroke="#e5484d" stroke-width="6" stroke-linecap="round"/>
+    </g>`;
+
+  // 학교장 직인 — 글자를 원 둘레를 따라 배치
+  const seal = `
+    <g transform="translate(1372,1062)">
+      <circle r="74" fill="none" stroke="#c0392b" stroke-width="6" opacity=".88"/>
+      <circle r="61" fill="none" stroke="#c0392b" stroke-width="2" opacity=".7"/>
+      <defs><path id="sealArc" d="M 0,-47 A 47,47 0 1,1 -0.1,-47"/></defs>
+      <text font-family="${FONT}" font-size="22" font-weight="700" fill="#c0392b" opacity=".9" letter-spacing="6">
+        <textPath href="#sealArc" startOffset="3%">모덕초등학교장인</textPath>
+      </text>
+      <g stroke="#c0392b" stroke-width="3.5" opacity=".9" fill="none">
+        <path d="M-12,-12 L12,12 M12,-12 L-12,12"/>
+        <circle cx="-16" cy="-16" r="7.5"/><circle cx="16" cy="-16" r="7.5"/>
+        <circle cx="-16" cy="16" r="7.5"/><circle cx="16" cy="16" r="7.5"/>
+      </g>
+    </g>`;
+
+  // 합격 과제 목록 — 체크 배지 + 이름을 한 덩어리로 묶어 칸 가운데에 맞춘다
+  const missionRow = ms.map((m, i) => {
+    const cx    = CX - 440 + i * 440;
+    const total = 46 + textW(m.name, 27);
+    const left  = cx - total / 2;
+    return `
+      <g transform="translate(0,902)">
+        <circle cx="${(left + 19).toFixed(1)}" cy="0" r="19" fill="${t.c1}"/>
+        <path d="M${(left + 11).toFixed(1)},0 l5.5,6 l11,-12" stroke="#fff" stroke-width="4" fill="none"
+              stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="${(left + 46).toFixed(1)}" y="9" font-family="${FONT}" font-size="27"
+              font-weight="700" fill="#2a3240">${esc(m.name)}</text>
+      </g>`;
+  }).join('');
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <linearGradient id="ribbon" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="${t.c3}"/><stop offset=".5" stop-color="${t.c1}"/><stop offset="1" stop-color="${t.c3}"/>
+    </linearGradient>
+    <radialGradient id="vig" cx=".5" cy=".45" r=".75">
+      <stop offset=".55" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="${t.c3}" stop-opacity=".10"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="${W}" height="${H}" fill="#fdfbf5"/>
+  <g opacity=".05" fill="none" stroke="${t.c3}" stroke-width="1">
+    ${[...Array(9)].map((_, i) => `<circle cx="${CX}" cy="620" r="${190 + i * 62}"/>`).join('')}
+  </g>
+  <rect width="${W}" height="${H}" fill="url(#vig)"/>
+
+  <rect x="34" y="34" width="${W-68}" height="${H-68}" fill="none" stroke="${t.c1}" stroke-width="11"/>
+  <rect x="53" y="53" width="${W-106}" height="${H-106}" fill="none" stroke="${t.c3}" stroke-width="2.5"/>
+  <rect x="62" y="62" width="${W-124}" height="${H-124}" fill="none" stroke="${t.c2}" stroke-width="1.5"/>
+  ${corner(70,70,0)}${corner(W-70,70,90)}${corner(W-70,H-70,180)}${corner(70,H-70,270)}
+
+  <text x="${CX}" y="144" text-anchor="middle" font-family="${FONT}" font-size="27"
+        font-weight="700" fill="${t.c3}" letter-spacing="13">모 덕 초 등 학 교</text>
+  <path d="M${CX-92},166 H${CX+92}" stroke="${t.c1}" stroke-width="2"/>
+
+  ${drone}
+
+  <text x="${CX}" y="408" text-anchor="middle" font-family="${FONT}" font-size="64"
+        font-weight="800" fill="#20283a" letter-spacing="2">카드코딩 드론 조종 자격증</text>
+  <text x="${CX}" y="448" text-anchor="middle" font-family="${FONT}" font-size="20"
+        fill="${t.c3}" letter-spacing="8">CARD CODING DRONE PILOT LICENSE</text>
+
+  <g transform="translate(${CX},518)">
+    <path d="M-268,-33 H268 L246,0 L268,33 H-268 L-246,0 Z" fill="url(#ribbon)"/>
+    <text x="0" y="11" text-anchor="middle" font-family="${FONT}" font-size="32"
+          font-weight="800" fill="#fff" letter-spacing="4">${t.ko} · ${t.en}</text>
+  </g>
+
+  <text x="${CX-330}" y="638" text-anchor="middle" font-family="${FONT}" font-size="30"
+        font-weight="700" fill="${t.c3}" letter-spacing="10">성 명</text>
+  <text x="${CX+52}" y="644" text-anchor="middle" font-family="${FONT}" font-size="58"
+        font-weight="800" fill="#20283a" letter-spacing="6">${name}</text>
+  <path d="M${CX-232},664 H${CX+336}" stroke="${t.c1}" stroke-width="2.5"/>
+
+  <text x="${CX}" y="736" text-anchor="middle" font-family="${FONT}" font-size="29" fill="#333d4d"
+        >위 학생은 코딩드론 카드코딩의 ‘${t.topic}’ 과정을 성실히 익히고,</text>
+  <text x="${CX}" y="782" text-anchor="middle" font-family="${FONT}" font-size="29" fill="#333d4d"
+        >아래 실기 과제를 모두 통과하였으므로 이 증서를 수여합니다.</text>
+
+  <rect x="${CX-650}" y="856" width="1300" height="92" rx="14"
+        fill="${t.c1}" fill-opacity=".07" stroke="${t.c2}" stroke-width="1.5"/>
+  ${missionRow}
+
+  <text x="${CX}" y="1042" text-anchor="middle" font-family="${FONT}" font-size="30"
+        fill="#333d4d" letter-spacing="3">${esc(o.date)}</text>
+  <text x="${CX-60}" y="1108" text-anchor="middle" font-family="${FONT}" font-size="40"
+        font-weight="800" fill="#20283a" letter-spacing="9">모덕초등학교장</text>
+  ${seal}
+</svg>`;
+}
+
+/*===LOGIC_END===*/
+</script>
+
+<!-- Three.js r128 — 이 앱의 유일한 외부 의존입니다 -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<!-- =====================================================================
+     앱 블록 : UI + 3D 렌더링 + 애니메이션
+     ===================================================================== -->
+<script>
+/* ---------------------------------------------------------------
+   전역 상태
+--------------------------------------------------------------- */
+let track   = [];              // 코드 트랙에 놓인 카드 id 배열
+let S       = newState();      // 드론 상태
+let F       = newField();      // 가상 필드
+let curCat  = 'code';
+let brush   = null;            // 필드 편집 붓 (null이면 편집 꺼짐)
+let R       = null;            // 실행 컨텍스트 {gen,token,trace}
+let paused  = false;
+let runToken = 0;
+let exam    = null;            // 도전 중인 자격증 과제
+let passed  = loadProgress();  // 통과한 과제 id 목록
+
+// file:// 에서는 localStorage가 막힐 수 있다. 실패해도 앱은 그대로 동작하고,
+// 진도만 새로고침 시 사라진다 (자격증 PNG가 영구 기록 역할을 한다).
+function loadProgress(){
+  try { return JSON.parse(localStorage.getItem('brc105_pass') || '[]'); } catch(e){ return []; }
+}
+function saveProgress(){
+  try { localStorage.setItem('brc105_pass', JSON.stringify(passed)); } catch(e){}
+}
+
+const $  = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* ---------------------------------------------------------------
+   팔레트
+--------------------------------------------------------------- */
+// 캘리브레이션은 실물 센서 보정 절차라 시뮬 대상이 아니므로 팔레트에서 제외
+const PALETTE_CATS = ['code','move','set','light','act','cond','loop','mode'];
+
+function renderPalette(){
+  $('#catTabs').innerHTML = PALETTE_CATS.map(c =>
+    `<button class="cat ${c === curCat ? 'on' : ''}" data-cat="${c}">${CAT[c].name}</button>`).join('');
+
+  $('#cardList').innerHTML = CARDS.filter(c => c.cat === curCat).map(c => `
+    <button class="card" data-id="${c.id}">
+      <span class="ic" style="background:${CAT[c.cat].color}">${c.ic}</span>
+      <span>${c.label}</span>
+    </button>`).join('');
+
+  $$('#catTabs .cat').forEach(b => b.onclick = () => { curCat = b.dataset.cat; renderPalette(); });
+  $$('#cardList .card').forEach(b => b.onclick = () => addCard(b.dataset.id));
+}
+
+function addCard(id){
+  track.push(id);
+  // 블록 카드를 넣으면 짝이 되는 닫기 카드를 자동으로 붙여 준다.
+  // 짝 맞추기는 초등 학생이 가장 자주 틀리는 지점이라 미리 도와준다.
+  const op = CARD_MAP[id].op.type;
+  if (op === 'LOOP') track.push('loop_end');
+  if (op === 'IF')   track.push('cond_end');
+  syncAll();
+}
+
+/* ---------------------------------------------------------------
+   코드 트랙 — 들여쓰기 + 포인터 드래그 정렬
+--------------------------------------------------------------- */
+// 반복·조건 블록의 범위를 눈으로 보이게 하는 들여쓰기 깊이를 계산한다.
+function depths(ids){
+  const out = []; let d = 0;
+  for (const id of ids){
+    const t = CARD_MAP[id] ? CARD_MAP[id].op.type : null;
+    if (t === 'LOOP_END' || t === 'IF_END') d = Math.max(0, d - 1);
+    if (t === 'ELSE')                       d = Math.max(0, d - 1);
+    out.push(d);
+    if (t === 'LOOP' || t === 'IF' || t === 'ELSE') d++;
+  }
+  return out;
+}
+
+function renderTrack(){
+  const el = $('#track');
+  if (track.length === 0){
+    el.innerHTML = '<div id="trackEmpty">왼쪽 카드를 눌러 추가하세요.<br>트랙의 카드는 끌어서 순서를 바꿀 수 있어요.</div>';
+    return;
+  }
+  const d = depths(track);
+  el.innerHTML = track.map((id, i) => {
+    const c = CARD_MAP[id];
+    return `<div class="slot" data-i="${i}" style="margin-left:${d[i] * 14}px">
+      <span class="num">${i + 1}</span>
+      <span class="ic" style="background:${CAT[c.cat].color}">${c.ic}</span>
+      <span class="lb">${c.label}</span>
+      <button class="del" data-del="${i}">×</button>
+    </div>`;
+  }).join('');
+
+  $$('#track .del').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    track.splice(+b.dataset.del, 1);
+    syncAll();
+  });
+  $$('#track .slot').forEach(el => el.addEventListener('pointerdown', onDragStart));
+}
+
+// HTML5 Drag&Drop은 태블릿 터치에서 동작하지 않으므로 pointer 이벤트로 직접 구현한다.
+let drag = null;
+function onDragStart(e){
+  if (e.target.classList.contains('del')) return;
+  const slot = e.currentTarget;
+  drag = { from:+slot.dataset.i, el:slot, moved:false, y0:e.clientY };
+  slot.setPointerCapture(e.pointerId);
+  slot.addEventListener('pointermove', onDragMove);
+  slot.addEventListener('pointerup', onDragEnd);
+  slot.addEventListener('pointercancel', onDragEnd);
+}
+function onDragMove(e){
+  if (!drag) return;
+  if (!drag.moved && Math.abs(e.clientY - drag.y0) < 5) return;
+  if (!drag.moved){ drag.moved = true; drag.el.classList.add('drag'); }
+
+  const slots = $$('#track .slot');
+  let target = slots.length - 1;
+  for (let i = 0; i < slots.length; i++){
+    const r = slots[i].getBoundingClientRect();
+    if (e.clientY < r.top + r.height / 2){ target = i; break; }
+  }
+  slots.forEach(s => s.classList.remove('ghost'));
+  if (slots[target] && target !== drag.from) slots[target].classList.add('ghost');
+  drag.to = target;
+}
+function onDragEnd(e){
+  if (!drag) return;
+  const el = drag.el;
+  el.removeEventListener('pointermove', onDragMove);
+  el.removeEventListener('pointerup', onDragEnd);
+  el.removeEventListener('pointercancel', onDragEnd);
+  if (drag.moved && drag.to != null && drag.to !== drag.from){
+    const [m] = track.splice(drag.from, 1);
+    track.splice(drag.to > drag.from ? drag.to - 1 : drag.to, 0, m);
+    drag = null; syncAll(); return;
+  }
+  drag = null; renderTrack();
+}
+
+/* ---------------------------------------------------------------
+   검증 + 상태 표시
+--------------------------------------------------------------- */
+let lastParse = { body:[], errors:[], warns:[] };
+
+function validate(){
+  lastParse = track.length ? parse(track) : { body:[], errors:[], warns:[] };
+  const { errors, warns } = lastParse;
+
+  const box = $('#errors');
+  const rows = errors.map(e =>
+      `<div class="e"><span class="n">${e.idx >= 0 ? e.idx + 1 : '!'}</span>${e.msg}</div>`)
+    .concat(warns.map(w =>
+      `<div class="e w"><span class="n">${w.idx >= 0 ? w.idx + 1 : '!'}</span>${w.msg}</div>`));
+  box.innerHTML = rows.join('');
+  box.classList.toggle('on', rows.length > 0);
+
+  $$('#track .slot').forEach(s => s.classList.remove('bad'));
+  errors.forEach(e => {
+    const s = $(`#track .slot[data-i="${e.idx}"]`);
+    if (s) s.classList.add('bad');
+  });
+
+  const cnt = $('#cardCount');
+  cnt.textContent = `${track.length} / ${MAX_CARDS}`;
+  cnt.classList.toggle('over', track.length > MAX_CARDS);
+
+  const st = $('#status');
+  st.className = '';
+  if (errors.length){ st.classList.add('err'); st.textContent = `오류 ${errors.length}개 — 실행할 수 없어요.`; }
+  else if (!track.length) st.textContent = '카드를 배열해 보세요.';
+  else { st.classList.add('ok'); st.textContent = `카드 ${track.length}장 — 실행할 수 있어요.` + (warns.length ? ` (주의 ${warns.length}개)` : ''); }
+
+  $('#btnRun').disabled  = errors.length > 0 || !track.length;
+  $('#btnStep').disabled = errors.length > 0 || !track.length;
+}
+
+function syncAll(){ renderTrack(); validate(); }
+
+/* ---------------------------------------------------------------
+   3D 씬
+--------------------------------------------------------------- */
+const canvas = $('#glcanvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xeaf0f8);
+scene.fog = new THREE.Fog(0xeaf0f8, 22, 46);
+
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9fb0c8, 1.0));
+const sun = new THREE.DirectionalLight(0xffffff, 0.55);
+sun.position.set(6, 12, 8);
+scene.add(sun);
+
+// 1칸 = 1m. 카드의 기본 이동 단위와 맞춰 거리 감각이 생기게 한다.
+const grid = new THREE.GridHelper(24, 24, 0x9aa8bd, 0xcfd8e6);
+scene.add(grid);
+
+// 원점 표시 (출발점으로 돌아왔는지 확인용)
+const origin = new THREE.Mesh(
+  new THREE.RingGeometry(0.28, 0.4, 32),
+  new THREE.MeshBasicMaterial({ color:0x2f6fed, side:THREE.DoubleSide })
+);
+origin.rotation.x = -Math.PI / 2;
+origin.position.y = 0.02;
+scene.add(origin);
+
+// 좌표축 안내 — 앞(+X) 방향을 빨간 화살표로
+const axis = new THREE.ArrowHelper(new THREE.Vector3(0,0,-1), new THREE.Vector3(0,0.03,0), 1.6, 0xe5484d, 0.35, 0.22);
+scene.add(axis);
+
+/* 드론 메쉬 — 실물과 같이 앞쪽 프로펠러 2개가 빨강 */
+const drone = new THREE.Group();
+{
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(0.34, 0.11, 0.34),
+    new THREE.MeshLambertMaterial({ color:0x3a4453 })
+  );
+  drone.add(body);
+
+  const arm = new THREE.Mesh(
+    new THREE.BoxGeometry(0.62, 0.045, 0.06),
+    new THREE.MeshLambertMaterial({ color:0x55606f })
+  );
+  const arm2 = arm.clone(); arm2.rotation.y = Math.PI / 2;
+  drone.add(arm, arm2);
+
+  // three 좌표에서 드론의 앞은 -Z
+  const props = [[-0.3,-0.3],[0.3,-0.3],[-0.3,0.3],[0.3,0.3]];
+  props.forEach(([px, pz]) => {
+    const front = pz < 0;
+    const g = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.17, 0.17, 0.025, 20),
+      new THREE.MeshLambertMaterial({
+        color: front ? 0xe5484d : 0x2b3240,
+        transparent:true, opacity:0.82
+      })
+    );
+    g.position.set(px, 0.04, pz);
+    drone.add(g);
+  });
+}
+const ledMat = new THREE.MeshBasicMaterial({ color:0x8c97a8 });
+const led = new THREE.Mesh(new THREE.SphereGeometry(0.085, 16, 12), ledMat);
+led.position.y = 0.09;
+drone.add(led);
+scene.add(drone);
+
+// 그림자 대용 — 지면에 드론 위치를 투영해 높이 감각을 준다
+const shadow = new THREE.Mesh(
+  new THREE.CircleGeometry(0.3, 24),
+  new THREE.MeshBasicMaterial({ color:0x5b6779, transparent:true, opacity:0.22 })
+);
+shadow.rotation.x = -Math.PI / 2;
+shadow.position.y = 0.015;
+scene.add(shadow);
+
+/* 비행 궤적 */
+let trailPts = [];
+const trailGeo = new THREE.BufferGeometry();
+const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color:0x2f6fed, linewidth:2 }));
+scene.add(trail);
+function pushTrail(){
+  if (!S.flying && trailPts.length === 0) return;
+  const v = w3(S.x, S.y, S.z);
+  const last = trailPts[trailPts.length - 1];
+  if (last && last.distanceTo(v) < 0.02) return;
+  trailPts.push(v);
+  if (trailPts.length > 6000) trailPts.shift();
+  trailGeo.setFromPoints(trailPts);
+}
+function clearTrail(){ trailPts = []; trailGeo.setFromPoints([]); }
+
+/* 필드 오브젝트 */
+const fieldGroup = new THREE.Group();
+scene.add(fieldGroup);
+const FLOOR_COLORS = { red:0xe5484d, yellow:0xf5c518, green:0x12a150, blue:0x2f6fed };
+
+function renderField(){
+  while (fieldGroup.children.length) fieldGroup.remove(fieldGroup.children[0]);
+
+  Object.keys(F.floors).forEach(k => {
+    const [cx, cy] = k.split(',').map(Number);
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.96, 0.96),
+      new THREE.MeshBasicMaterial({ color:FLOOR_COLORS[F.floors[k]] || 0x999999, transparent:true, opacity:0.75 })
+    );
+    m.rotation.x = -Math.PI / 2;
+    const p = w3(cx, cy, 0); m.position.set(p.x, 0.01, p.z);
+    fieldGroup.add(m);
+  });
+
+  Object.keys(F.obstacles).forEach(k => {
+    const [cx, cy] = k.split(',').map(Number);
+    const m = new THREE.Mesh(
+      new THREE.BoxGeometry(0.9, 1.6, 0.9),
+      new THREE.MeshLambertMaterial({ color:0x4a5568, transparent:true, opacity:0.72 })
+    );
+    const p = w3(cx, cy, 0); m.position.set(p.x, 0.8, p.z);
+    fieldGroup.add(m);
+  });
+
+  // 자격증 시험 중이면 목표 지점과 거쳐야 할 칸을 표시한다
+  if (exam){
+    const g = exam.goal;
+    if (g.visit) g.visit.forEach(([vx, vy]) => {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.3, 0.4, 28),
+        new THREE.MeshBasicMaterial({ color:0x7c5cdb, side:THREE.DoubleSide, transparent:true, opacity:0.85 })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      const p = w3(vx, vy, 0); ring.position.set(p.x, 0.03, p.z);
+      fieldGroup.add(ring);
+    });
+    if (g.land){
+      const [gx, gy] = g.land;
+      const p = w3(gx, gy, 0);
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(0.44, 32),
+        new THREE.MeshBasicMaterial({ color:0x12a150, transparent:true, opacity:0.3 })
+      );
+      disc.rotation.x = -Math.PI / 2; disc.position.set(p.x, 0.025, p.z);
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.03, 0.03, 1.5, 8),
+        new THREE.MeshBasicMaterial({ color:0x12a150 })
+      );
+      pole.position.set(p.x, 0.75, p.z);
+      const flag = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.5, 0.3),
+        new THREE.MeshBasicMaterial({ color:0x12a150, side:THREE.DoubleSide })
+      );
+      flag.position.set(p.x + 0.25, 1.35, p.z);
+      fieldGroup.add(disc, pole, flag);
+    }
+  }
+}
+
+/* 좌표 변환 — 바이로봇(X앞 Y왼쪽 Z위) → three(Y up)
+   앞(+X) → -Z, 왼쪽(+Y) → -X, 위(+Z) → +Y */
+function w3(x, y, z){ return new THREE.Vector3(-y, z, -x); }
+
+function syncDrone(){
+  const p = w3(S.x, S.y, S.z);
+  drone.position.copy(p);
+  drone.rotation.y = S.heading * Math.PI / 180;
+  shadow.position.set(p.x, 0.015, p.z);
+  const sc = 1 - Math.min(S.z, 4) * 0.13;
+  shadow.scale.set(sc, sc, sc);
+  ledMat.color.set(S.led || 0x8c97a8);
+}
+
+/* ---------------------------------------------------------------
+   궤도 카메라 (직접 구현)
+   주의: cdnjs의 three r128 번들에는 OrbitControls가 없습니다.
+--------------------------------------------------------------- */
+const cam = { r:11, theta:0.62, phi:0.95, tx:0, ty:1, tz:0 };
+const VIEWS = {
+  top : { theta:0,    phi:0.06, r:13 },
+  iso : { theta:0.62, phi:0.95, r:11 },
+  back: { theta:0,    phi:1.32, r:9  }
+};
+function updateCam(){
+  cam.phi = Math.max(0.05, Math.min(1.52, cam.phi));
+  cam.r   = Math.max(3, Math.min(34, cam.r));
+  camera.position.set(
+    cam.tx + cam.r * Math.sin(cam.phi) * Math.sin(cam.theta),
+    cam.ty + cam.r * Math.cos(cam.phi),
+    cam.tz + cam.r * Math.sin(cam.phi) * Math.cos(cam.theta)
+  );
+  camera.lookAt(cam.tx, cam.ty, cam.tz);
+}
+{
+  let dragging = false, lx = 0, ly = 0, moved = 0;
+  canvas.addEventListener('pointerdown', e => {
+    dragging = true; moved = 0; lx = e.clientX; ly = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const dx = e.clientX - lx, dy = e.clientY - ly;
+    moved += Math.abs(dx) + Math.abs(dy);
+    lx = e.clientX; ly = e.clientY;
+    cam.theta -= dx * 0.006;
+    cam.phi   -= dy * 0.006;
+    updateCam();
+  });
+  canvas.addEventListener('pointerup', e => {
+    dragging = false;
+    if (moved < 5 && brush) paintCell(e);   // 끌지 않고 눌렀을 때만 필드 편집
+  });
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault(); cam.r *= (1 + Math.sign(e.deltaY) * 0.1); updateCam();
+  }, { passive:false });
+}
+
+/* 필드 편집 — 지면 평면과 레이캐스트 */
+const rc = new THREE.Raycaster();
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+function paintCell(e){
+  const r = canvas.getBoundingClientRect();
+  rc.setFromCamera(new THREE.Vector2(
+    ((e.clientX - r.left) / r.width) * 2 - 1,
+    -((e.clientY - r.top) / r.height) * 2 + 1
+  ), camera);
+  const hit = new THREE.Vector3();
+  if (!rc.ray.intersectPlane(groundPlane, hit)) return;
+  const cx = Math.round(-hit.z), cy = Math.round(-hit.x);   // world → 드론 좌표
+  const k = cx + ',' + cy;
+  delete F.obstacles[k]; delete F.floors[k];
+  if (brush === 'obstacle') F.obstacles[k] = true;
+  else if (brush && brush !== 'none') F.floors[k] = brush;
+  renderField();
+}
+
+/* ---------------------------------------------------------------
+   렌더 루프
+--------------------------------------------------------------- */
+function resize(){
+  const w = $('#viewPane').clientWidth, h = $('#viewPane').clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+
+let spin = 0;
+function frame(){
+  requestAnimationFrame(frame);
+  if (S.flying){ spin += 0.6; drone.children.forEach((c, i) => { if (i >= 3 && i <= 6) c.rotation.y = spin; }); }
+  renderer.render(scene, camera);
+}
+
+function updateHud(){
+  $('#hud').innerHTML =
+    `<div><span class="k">위치</span> (${S.x.toFixed(1)}, ${S.y.toFixed(1)})</div>` +
+    `<div><span class="k">높이</span> ${S.z.toFixed(1)} m</div>` +
+    `<div><span class="k">방향</span> ${S.heading}°</div>` +
+    `<div><span class="k">이동</span> ${S.moveUnit} m &nbsp;<span class="k">회전</span> ${S.turnUnit}°</div>` +
+    `<div><span class="k">상태</span> ${S.flying ? '비행 중' : '지상'}</div>`;
+}
+
+/* ---------------------------------------------------------------
+   애니메이터 — 실행기가 yield한 명령 1개를 시간에 걸쳐 보여준다
+--------------------------------------------------------------- */
+const DUR = { move:700, turn:520, wait:1000, led:260, set:260, sense:420, note:300, blocked:600 };
+const speed = () => parseFloat($('#speed').value);
+
+// 진행 중인 애니메이션은 runToken이 바뀌면(정지·재실행) 즉시 중단한다.
+// 그러지 않으면 초기화된 드론 상태를 옛 애니메이션이 계속 건드린다.
+function tween(ms, fn){
+  const my = runToken;
+  return new Promise(res => {
+    const t0 = performance.now();
+    (function step(now){
+      if (my !== runToken) return res(false);
+      const t = Math.min(1, (now - t0) / ms);
+      fn(t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);  // ease-in-out
+      pushTrail(); syncDrone(); updateHud();
+      if (t < 1) requestAnimationFrame(step); else res(true);
+    })(t0);
+  });
+}
+
+async function applyEvent(ev){
+  const my = runToken;
+  highlight(ev.idx);
+  const d = (DUR[ev.kind] || 300) / speed();
+
+  if (ev.kind === 'move'){
+    const a = ev.from, b = ev.to;
+    // 이륙/착륙은 원래도 수직 이동이라 같은 보간으로 처리된다
+    if (!await tween(d, t => { S.x = a.x + (b.x - a.x) * t; S.y = a.y + (b.y - a.y) * t; S.z = a.z + (b.z - a.z) * t; })) return;
+    S.x = b.x; S.y = b.y; S.z = b.z;
+  } else if (ev.kind === 'turn'){
+    if (!await tween(d, t => { S.heading = ev.fromH + (ev.rawTo - ev.fromH) * t; })) return;
+    S.heading = ev.toH;
+  } else if (ev.kind === 'blocked'){
+    // 장애물에 막혔을 때는 살짝 밀렸다 되돌아오는 동작으로 알려 준다
+    const rad = S.heading * Math.PI / 180, x0 = S.x, y0 = S.y;
+    if (!await tween(d, t => {
+      const k = Math.sin(t * Math.PI) * 0.22;
+      S.x = x0 + Math.cos(rad) * k; S.y = y0 + Math.sin(rad) * k;
+    })) return;
+    S.x = x0; S.y = y0;
+    say(`🚧 ${ev.label}`, 'err');
+  } else {
+    if (ev.kind === 'sense') say(`🔍 ${ev.label} → ${ev.hit ? '참 (맞아요)' : '거짓 (아니에요)'}`);
+    else if (ev.label) say(ev.label);
+    if (!await tween(d, () => {})) return;
+  }
+  if (my !== runToken) return;
+  syncDrone(); updateHud();
+}
+
+function highlight(i){
+  $$('#track .slot').forEach(s => s.classList.toggle('run', +s.dataset.i === i));
+  const el = $(`#track .slot[data-i="${i}"]`);
+  if (el) el.scrollIntoView({ block:'nearest' });
+}
+function say(msg, cls){
+  const st = $('#status'); st.className = cls || ''; st.textContent = msg;
+}
+
+/* ---------------------------------------------------------------
+   실행 제어
+--------------------------------------------------------------- */
+function resetSim(){
+  S = newState(); clearTrail(); syncDrone(); updateHud();
+  $$('#track .slot').forEach(s => s.classList.remove('run'));
+}
+
+function prepare(){
+  validate();
+  if (lastParse.errors.length || !track.length) return false;
+  resetSim();   // 반드시 제너레이터 생성 전에. 실행기는 여기서 만든 S를 참조한다.
+  runToken++;
+  R = {
+    gen: execBody(lastParse.body, S, F, { steps:0, max:STEP_LIMIT }),
+    token: runToken,
+    trace: { visited:{ '0,0':true }, maxZ:0 }   // 출발 칸은 지나간 것으로 친다
+  };
+  return true;
+}
+
+function buttons(state){
+  $('#btnRun').textContent  = state === 'paused' ? '▶ 이어서' : '▶ 실행';
+  $('#btnRun').disabled     = state === 'running' || lastParse.errors.length > 0 || !track.length;
+  $('#btnPause').disabled   = state !== 'running';
+  $('#btnStep').disabled    = state === 'running' || lastParse.errors.length > 0 || !track.length;
+  $('#btnStop').disabled    = state === 'idle';
+}
+
+async function doRun(single){
+  if (!R && !prepare()) return;
+  paused = false;
+  buttons('running');
+  const my = R.token;
+
+  while (true){
+    if (!R || my !== R.token) return;                 // 정지됨
+    if (paused){ buttons('paused'); return; }
+
+    let n;
+    try { n = R.gen.next(); }
+    catch (err){
+      if (err instanceof StepLimitError){
+        say(`⚠ 명령을 ${STEP_LIMIT}번 실행해서 안전하게 멈췄어요. 무한 반복에 '반복 나가기'가 있는지 확인해 보세요.`, 'err');
+        R = null; buttons('idle'); return;
+      }
+      throw err;
+    }
+
+    if (n.done){
+      const trace = R.trace;
+      $$('#track .slot').forEach(s => s.classList.remove('run'));
+      R = null; buttons('idle');
+      if (exam) gradeExam(trace);
+      else {
+        const back = Math.abs(S.x) < 0.05 && Math.abs(S.y) < 0.05;
+        say(`✅ 실행을 마쳤어요. 최종 위치 (${S.x.toFixed(1)}, ${S.y.toFixed(1)}) ${back ? '— 출발점으로 정확히 돌아왔어요!' : ''}`, 'ok');
+      }
+      return;
+    }
+
+    // 합격 판정에 쓸 비행 기록
+    if (n.value.kind === 'move'){
+      R.trace.visited[cell(n.value.to.x, n.value.to.y)] = true;
+      R.trace.maxZ = Math.max(R.trace.maxZ, n.value.to.z);
+    }
+
+    await applyEvent(n.value);
+    if (!R || my !== R.token) return;
+    if (single){ buttons('paused'); return; }
+  }
+}
+
+$('#btnRun').onclick   = () => doRun(false);
+$('#btnPause').onclick = () => { paused = true; };
+$('#btnStep').onclick  = () => doRun(true);
+$('#btnStop').onclick  = () => { runToken++; R = null; paused = false; resetSim(); validate(); buttons('idle'); };
+$('#btnTrail').onclick = () => clearTrail();
+
+$$('#viewTools .vb[data-view]').forEach(b => b.onclick = () => {
+  $$('#viewTools .vb[data-view]').forEach(x => x.classList.remove('on'));
+  b.classList.add('on');
+  Object.assign(cam, VIEWS[b.dataset.view]);
+  updateCam();
+});
+
+/* ---------------------------------------------------------------
+   필드 편집 / 미션 / 저장 / 인쇄
+--------------------------------------------------------------- */
+$('#btnBrush').onclick = () => {
+  const on = !$('#brushBar').classList.contains('on');
+  $('#brushBar').classList.toggle('on', on);
+  brush = on ? 'none' : null;
+  $('#btnBrush').style.background = on ? '#eef3ff' : '';
+};
+$$('#brushBar .br').forEach(b => b.onclick = () => {
+  $$('#brushBar .br').forEach(x => x.classList.remove('sel'));
+  b.classList.add('sel');
+  brush = b.dataset.brush;
+});
+
+function modal(html){ $('#modalBox').innerHTML = html; $('#modal').classList.add('on'); }
+$('#modal').onclick = e => { if (e.target.id === 'modal') $('#modal').classList.remove('on'); };
+
+$('#btnMission').onclick = () => {
+  modal(`<h2>미션 고르기</h2>
+    <div class="note">미션을 고르면 가상 필드가 바뀌고, 예시 카드가 트랙에 들어옵니다.
+    예시를 지우고 직접 코딩해 보세요.</div>` +
+    MISSIONS.map((m, i) => `<div class="mrow"><div><b>${m.name}</b><p>${m.desc}</p></div>
+      <button data-ms="${i}">불러오기</button></div>`).join('') +
+    `<button id="modalClose">닫기</button>`);
+
+  $$('#modalBox button[data-ms]').forEach(b => b.onclick = () => {
+    const m = MISSIONS[+b.dataset.ms];
+    exam = null; renderExamBar();          // 연습 미션으로 넘어가면 시험 모드는 해제
+    F = { obstacles:{ ...m.field.obstacles }, floors:{ ...m.field.floors } };
+    track = m.cards.slice();
+    runToken++; R = null;
+    renderField(); resetSim(); syncAll(); buttons('idle');
+    $('#modal').classList.remove('on');
+  });
+  $('#modalClose').onclick = () => $('#modal').classList.remove('on');
+};
+
+$('#btnPrint').onclick = () => {
+  const d = depths(track);
+  modal(`<h2>카드 읽는 순서</h2>
+    <div class="note"><b>실물 드론 순서</b><br>
+    ① 배터리 연결 → ② <b>카드코딩 모드</b> 카드 읽기 → ③ 아래 순서대로 카드 위에 드론을 올리고 동작버튼 1번씩
+    → ④ 평평한 곳에 놓고 동작버튼 <b>2번 연속</b> → ⑤ 즉시 안전거리만큼 떨어지기<br>
+    카드를 잘못 읽었다면 '코딩 시작'부터 다시 읽어야 합니다. 카드 ${track.length}장 / 최대 ${MAX_CARDS}장.</div>
+    <ol id="printList">${track.map((id, i) =>
+      `<li style="margin-left:${d[i] * 18}px">${CARD_MAP[id].label}</li>`).join('')}</ol>
+    <div class="note">이 시뮬레이터는 바람·관성·배터리 상태가 없는 <b>이상적인 상황</b>입니다.
+    실물 드론은 조금씩 흐를 수 있으니 '1초 기다림' 카드를 이동 뒤에 넣으면 더 정확해집니다.</div>
+    <button id="modalClose">닫기</button>`);
+  $('#modalClose').onclick = () => $('#modal').classList.remove('on');
+  setTimeout(() => window.print(), 60);
+};
+
+$('#btnSave').onclick = () => {
+  // file:// 에서 localStorage가 막힐 수 있으므로 파일 저장을 기본으로 한다
+  const blob = new Blob([JSON.stringify({ v:1, track, field:F }, null, 2)], { type:'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '카드코딩_' + new Date().toISOString().slice(0, 10) + '.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+$('#btnLoad').onclick = () => $('#fileInput').click();
+$('#fileInput').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const fr = new FileReader();
+  fr.onload = () => {
+    try{
+      const d = JSON.parse(fr.result);
+      track = Array.isArray(d.track) ? d.track.filter(id => CARD_MAP[id]) : [];
+      F = d.field && d.field.obstacles ? d.field : newField();
+      renderField(); resetSim(); syncAll();
+      say('파일을 불러왔어요.', 'ok');
+    } catch(err){ say('파일을 읽을 수 없어요: ' + err.message, 'err'); }
+  };
+  fr.readAsText(f);
+  e.target.value = '';
+};
+$('#btnClear').onclick = () => {
+  if (track.length && !confirm('트랙의 카드를 모두 지울까요?')) return;
+  track = []; R = null; resetSim(); syncAll(); buttons('idle');
+};
+
+/* ---------------------------------------------------------------
+   자격증 실기 시험
+--------------------------------------------------------------- */
+function startExam(id){
+  exam = EXAMS.find(e => e.id === id);
+  F = { obstacles:{ ...exam.field.obstacles }, floors:{ ...exam.field.floors } };
+  track = [];                       // 연습 미션과 달리 예시 카드를 주지 않는다
+  runToken++; R = null;
+  renderField(); resetSim(); syncAll(); buttons('idle');
+  Object.assign(cam, VIEWS.iso); updateCam();
+  renderExamBar();
+  $('#modal').classList.remove('on');
+}
+
+function quitExam(){
+  exam = null; runToken++; R = null;
+  F = newField();
+  renderField(); resetSim(); syncAll(); buttons('idle');
+  renderExamBar();
+}
+
+function renderExamBar(result){
+  const bar = $('#examBar');
+  if (!exam){ bar.className = ''; bar.innerHTML = ''; return; }
+  const t = GRADE_THEME[exam.grade];
+  const g = exam.goal;
+  const bits = [];
+  if (g.land)      bits.push(`🎯 (${g.land[0]}, ${g.land[1]})에 착륙`);
+  if (g.visit)     bits.push(`🟣 ${g.visit.map(v => `(${v[0]}, ${v[1]})`).join(' ')} 지나가기`);
+  if (g.heading != null) bits.push(`🧭 처음 방향으로 돌아오기`);
+  if (g.minHeight) bits.push(`⤒ ${g.minHeight}m까지 올라가기`);
+  if (g.led)       bits.push(`💡 정해진 색 불 켜기`);
+  if (g.need === 'loop') bits.push('🔁 반복 카드 필수');
+  if (g.need === 'cond') bits.push('❓ 조건 카드 필수');
+
+  bar.className = 'on' + (result ? ' ' + result : '');
+  bar.innerHTML = `
+    <div class="ex">
+      <button id="exHint">💡 힌트</button>
+      <button id="exQuit">그만두기</button>
+    </div>
+    <div class="et"><span class="g">${t.ko} 실기</span>${exam.name}</div>
+    <div class="ed">${exam.desc}<br><b>목표 —</b> ${bits.join(' · ')}</div>
+    <div class="eh" id="exHintBox">${exam.hint}</div>`;
+  $('#exHint').onclick = () => $('#exHintBox').classList.toggle('on');
+  $('#exQuit').onclick = quitExam;
+}
+
+function gradeExam(trace){
+  const bad = judge(exam, trace, S, track);
+  if (bad.length === 0){
+    if (passed.indexOf(exam.id) < 0){ passed.push(exam.id); saveProgress(); }
+    say(`🎉 합격! '${exam.name}' 과제를 통과했어요.`, 'ok');
+    renderExamBar('pass');
+    const rest = examsOf(exam.grade).filter(e => passed.indexOf(e.id) < 0);
+    setTimeout(() => {
+      if (rest.length === 0) openExamModal(`${GRADE_THEME[exam.grade].ko} 과제를 모두 통과했어요! 자격증을 받으세요.`);
+      else openExamModal();
+    }, 900);
+  } else {
+    say(`아직이에요 — ${bad[0]}`, 'err');
+    renderExamBar('fail');
+    $('#examBar').innerHTML +=
+      `<div class="eh on" style="background:#fff0f0;color:#a3282d">${bad.map(b => '• ' + b).join('<br>')}</div>`;
+  }
+}
+
+function openExamModal(msg){
+  const secs = GRADES.map(g => {
+    const t  = GRADE_THEME[g];
+    const es = examsOf(g);
+    const nDone = es.filter(e => passed.indexOf(e.id) >= 0).length;
+    const all = nDone === es.length;
+    return `
+      <div class="gsec ${all ? 'done' : ''}">
+        <h3><span class="gb" style="background:${t.c1}">${t.ko}</span>${t.topic}
+          <span style="margin-left:auto;font-size:12px;color:var(--muted)">${nDone} / ${es.length}</span></h3>
+        <p class="gt">${t.metal} 등급 · ${es.length}과제를 모두 통과하면 자격증을 받을 수 있어요.</p>
+        ${es.map(e => {
+          const ok = passed.indexOf(e.id) >= 0;
+          return `<div class="ei ${ok ? 'ok' : ''}">
+            <span class="mark">${ok ? '✓' : '·'}</span>
+            <div><b>${e.name}</b><span>${e.desc}</span></div>
+            <button data-ex="${e.id}">${ok ? '다시' : '도전'}</button>
+          </div>`;
+        }).join('')}
+        <button class="issue" data-issue="${g}" ${all ? '' : 'disabled'}>
+          ${all ? `🏅 ${t.ko} 자격증 받기` : `${es.length - nDone}과제 더 통과하면 발급`}</button>
+      </div>`;
+  }).join('');
+
+  modal(`<h2>🏅 카드코딩 드론 조종 자격증</h2>
+    ${msg ? `<div class="note" style="background:#f0fbf3;border-color:#b9e6c8"><b>${msg}</b></div>` : ''}
+    <div class="note">3급 → 2급 → 1급 순서로 도전해 보세요.
+    자격증 과제는 예시 카드를 주지 않습니다. 직접 카드를 배열해서 목표 지점에 착륙하면 합격이에요.</div>
+    ${secs}
+    <button id="modalClose">닫기</button>`);
+
+  $$('#modalBox button[data-ex]').forEach(b => b.onclick = () => startExam(b.dataset.ex));
+  $$('#modalBox button[data-issue]').forEach(b => b.onclick = () => openCertModal(+b.dataset.issue));
+  $('#modalClose').onclick = () => $('#modal').classList.remove('on');
+}
+$('#btnExam').onclick = () => openExamModal();
+
+/* ---------------------------------------------------------------
+   자격증 발급
+--------------------------------------------------------------- */
+function todayKo(){
+  const d = new Date();
+  return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`;
+}
+
+function openCertModal(grade){
+  const t = GRADE_THEME[grade];
+  modal(`<h2>${t.ko} 자격증 발급</h2>
+    <div class="noprint">
+      <div class="note">이름을 넣으면 자격증에 바로 반영됩니다. PNG로 저장하거나 인쇄하세요.</div>
+      <input id="nameIn" placeholder="학생 이름을 입력하세요" maxlength="12" autocomplete="off">
+    </div>
+    <div id="certWrap"></div>
+    <div class="crow noprint">
+      <button class="pri" id="certPng">PNG로 저장</button>
+      <button id="certPrint">인쇄</button>
+      <button id="modalClose">닫기</button>
+    </div>`);
+
+  const draw = () => {
+    $('#certWrap').innerHTML = certSVG({
+      grade, name: $('#nameIn').value.trim(), date: todayKo()
+    });
+  };
+  draw();
+  $('#nameIn').oninput = draw;
+  $('#nameIn').focus();
+  $('#certPrint').onclick = () => window.print();
+  $('#certPng').onclick = () => {
+    const nm = $('#nameIn').value.trim();
+    if (!nm){ $('#nameIn').focus(); return; }
+    savePng(certSVG({ grade, name:nm, date:todayKo() }),
+            `카드코딩드론_${t.ko}_${nm}.png`);
+  };
+  $('#modalClose').onclick = () => $('#modal').classList.remove('on');
+}
+
+// SVG를 캔버스에 그려 PNG로 내려받는다. 외부 리소스를 쓰지 않으므로
+// 캔버스가 오염되지 않아 toBlob이 그대로 동작한다.
+function savePng(svg, filename){
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas');
+    c.width = 1754; c.height = 1240;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fdfbf5'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    c.toBlob(b => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(b);
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      say('자격증을 저장했어요.', 'ok');
+    }, 'image/png');
+  };
+  img.onerror = () => say('자격증 이미지를 만들지 못했어요. 인쇄 버튼을 써 보세요.', 'err');
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+
+/* ---------------------------------------------------------------
+   시작
+--------------------------------------------------------------- */
+renderPalette();
+renderField();
+renderExamBar();
+syncAll();
+resize();
+updateCam();
+syncDrone();
+updateHud();
+buttons('idle');
+frame();
+</script>
+</body>
+</html>
